@@ -193,7 +193,7 @@ function sw(get, set, label) {
 }
 function segment(opts, get, set, cls = '') {
   const wrap = h('div', { class: 'seg ' + cls }, h('i', { class: 'knob' }));
-  const btns = opts.map(([v, l]) => h('button', { onclick: () => { set(v); paint(); } }, l));
+  const btns = opts.map(([v, l]) => h('button', { onclick: async () => { const r = set(v); paint(); if (r?.then) { await r; paint(); } } }, l));
   wrap.append(...btns);
   const paint = () => {
     const cur = get();
@@ -414,7 +414,11 @@ async function renderHeadset() {
 
 /** pošle jednu zmenu; pri chybe sa ovládač vráti na to, čo je naozaj v headsete */
 async function tuneSet(key, value) {
-  try { tune = await invoke('headset_set', { change: { key, value } }); return true; }
+  try {
+    tune = await invoke('headset_set', { change: { key, value } });
+    const r = $('#tuneRestore'); if (r) r.hidden = !tune.can_restore;
+    return true;
+  }
   catch (e) {
     toast(String(e), true);
     try { tune = await invoke('headset_settings'); } catch { }
@@ -511,7 +515,7 @@ function paintHeadset(loading = false) {
         : slider(c.sidetone_max, () => x().sidetone, n => tuneSet('sidetone', n), n => n ? `${n} z ${c.sidetone_max}` : 'vypnutý', 'Sidetone')),
     row('Hlasitosť mikrofónu', 'Ako hlasno ťa počujú ostatní cez mikrofón na headsete.',
       slider(c.mic_max, () => x().mic, n => tuneSet('mic', n), n => `${Math.round(n / c.mic_max * 100)} %`, 'Hlasitosť mikrofónu')),
-    row('Svetlo pri stlmení', 'Svetielko na mikrofóne, keď je stlmený.',
+    row('Svetlo pri stlmení', 'Svetielko na mikrofóne, keď je stlmený.' + (x().led == null ? ' Terajší stav sa prečítať nedá.' : ''),
       segment([[0, 'Vypnuté'], [1, 'Slabé'], [2, 'Stredné'], [3, 'Silné']], () => x().led, n => tuneSet('led', n)))));
 
   box.append(h('h2', { class: 'sec' }, 'Ekvalizér'), eqCard(on));
@@ -520,15 +524,18 @@ function paintHeadset(loading = false) {
   const idleTxt = () => IDLE.find(i => i[0] === x().idle)?.[1] || (x().idle ? `Po ${x().idle} min` : 'Vybrať…');
   const pb = h('button', { class: 'pb' }, h('span', {}, idleTxt()), icon('chev'));
   pb.onclick = () => popMenu(pb, IDLE.map(([n, l]) => [null, l, async () => { await tuneSet('idle', n); pb.firstChild.textContent = idleTxt(); }, x().idle === n]));
-  box.append(h('h2', { class: 'sec' }, 'Ostatné'), h('div', { class: 'card land', style: '--i:2' },
-    row('Vypnúť, keď sa nepoužívajú', 'Šetrí batériu, keď ich odložíš a nič nehrá.', pb),
-    row('Obmedziť hlasitosť', 'Headset nepustí najhlasnejšie úrovne, aby si si šetril sluch.',
-      sw(() => x().limiter, n => tuneSet('limiter', n), 'Obmedziť hlasitosť')),
-    tune.can_restore ? row('Vrátiť pôvodné nastavenia', 'Mikrofón, sidetone, ekvalizér a limit tak, ako boli pred prvou zmenou v MixItUp.',
+  const restore = row('Vrátiť pôvodné nastavenia', 'Mikrofón, sidetone, ekvalizér a limit tak, ako boli pred prvou zmenou v MixItUp.',
       h('button', { class: 'btn', onclick: async () => {
         if (!await confirmBox('Vrátiť pôvodné nastavenia?', 'Prepíše sa sidetone, hlasitosť mikrofónu, ekvalizér a limit hlasitosti v headsete.', 'Vrátiť')) return;
         try { tune = await invoke('headset_restore'); toast('Pôvodné nastavenia sú späť'); paintHeadset(); } catch (e) { toast(String(e), true); }
-      } }, icon('undo'), 'Vrátiť')) : null));
+      } }, icon('undo'), 'Vrátiť'));
+  restore.id = 'tuneRestore';
+  restore.hidden = !tune.can_restore;
+  box.append(h('h2', { class: 'sec' }, 'Ostatné'), h('div', { class: 'card land', style: '--i:2' },
+    row('Vypnúť, keď sa nepoužívajú', 'Šetrí batériu, keď ich odložíš a nič nehrá.' + (x().idle == null ? ' Terajší stav sa prečítať nedá.' : ''), pb),
+    row('Obmedziť hlasitosť', 'Headset nepustí najhlasnejšie úrovne, aby si si šetril sluch.',
+      sw(() => x().limiter, n => tuneSet('limiter', n), 'Obmedziť hlasitosť')),
+    restore));
   v.append(box);
   if (!tune.read) v.append(h('p', { class: 'note', style: 'padding:14px 4px 0' }, 'Tento model nevie povedať, čo má nastavené. Ukazujem len to, čo si nastavil tu.'));
   if (old) v.querySelectorAll('.land').forEach(e => e.classList.remove('land'));
