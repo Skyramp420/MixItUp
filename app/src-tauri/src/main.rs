@@ -10,9 +10,11 @@
 
 mod audio;
 mod config;
+mod controls;
 mod engine;
 mod headset;
 mod steelseries;
+mod tuning;
 mod update;
 
 use serde::Serialize;
@@ -165,6 +167,29 @@ fn headset_now(state: tauri::State<'_, HeadsetShared>) -> headset::HeadsetState 
     state.0.lock().map(|s| s.clone()).unwrap_or_default()
 }
 
+/// Vypnutým slúchadlám nič neposielame – dongle by odpovedal za ne a zmena by sa stratila.
+fn headset_on(state: &tauri::State<'_, HeadsetShared>) -> Result<(), String> {
+    match state.0.lock().map(|s| s.connected) {
+        Ok(true) => Ok(()),
+        _ => Err("Najprv zapni slúchadlá".into()),
+    }
+}
+
+#[tauri::command]
+async fn headset_settings() -> Result<tuning::View, String> { blocking(tuning::get).await? }
+
+#[tauri::command]
+async fn headset_set(state: tauri::State<'_, HeadsetShared>, change: controls::Change) -> Result<tuning::View, String> {
+    headset_on(&state)?;
+    blocking(move || tuning::set(change)).await?
+}
+
+#[tauri::command]
+async fn headset_restore(state: tauri::State<'_, HeadsetShared>) -> Result<tuning::View, String> {
+    headset_on(&state)?;
+    blocking(tuning::restore).await?
+}
+
 struct HeadsetShared(Arc<Mutex<headset::HeadsetState>>);
 
 // ------------------------------------------------------------------ overlay
@@ -275,6 +300,9 @@ fn main() {
             reset_volumes,
             overlay_preview,
             headset_now,
+            headset_settings,
+            headset_set,
+            headset_restore,
             update::update_check,
             update::update_install,
         ])

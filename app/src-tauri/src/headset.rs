@@ -170,6 +170,47 @@ pub fn run(stop: Arc<AtomicBool>, mut on_change: impl FnMut(&HeadsetState)) {
     }
 }
 
+// ------------------------------------------------------------------ nastavenia headsetu
+
+/// Rozhranie, cez ktoré headset prijíma príkazy (to isté, na ktorom sa pýtame na batériu).
+pub struct Control {
+    dev: HidDevice,
+    pub pid: u16,
+}
+
+pub fn open_control() -> Result<Control, String> {
+    let api = HidApi::new().map_err(|e| format!("USB sa nedá čítať: {e}"))?;
+    let arctis = || api.device_list().filter(|d| {
+        d.vendor_id() == VID_STEELSERIES && d.usage_page() >= 0xFF00
+            && d.product_string().unwrap_or("").to_lowercase().contains("arctis")
+    });
+    let info = arctis().find(|d| d.usage_page() == 0xFFC0)
+        .or_else(|| arctis().find(|d| d.interface_number() == 3))
+        .ok_or("Slúchadlá som nenašiel – zapoj USB dongle")?;
+    let dev = info.open_device(&api).map_err(|e| format!("Slúchadlá sa nedajú otvoriť: {e}"))?;
+    Ok(Control { dev, pid: info.product_id() })
+}
+
+impl Control {
+    pub fn send(&self, payload: &[u8]) -> Result<(), String> {
+        let mut buf = [0u8; 65]; // report ID 0 + 64 bajtov
+        buf[1..=payload.len()].copy_from_slice(payload);
+        self.dev.write(&buf).map(|_| ()).map_err(|e| format!("Headset príkaz neprijal: {e}"))
+    }
+
+    /// Pošle otázku a počká na odpoveď, ktorú `pick` spozná (medzitým chodia aj stavy a koliesko).
+    pub fn ask<T>(&self, payload: &[u8], wait: Duration, pick: impl Fn(&[u8]) -> Option<T>) -> Result<Option<T>, String> {
+        self.send(payload)?;
+        let end = Instant::now() + wait;
+        let mut buf = [0u8; 65];
+        while Instant::now() < end {
+            let n = self.dev.read_timeout(&mut buf, 50).map_err(|e| format!("Headset neodpovedá: {e}"))?;
+            if let Some(v) = pick(&buf[..n]) { return Ok(Some(v)); }
+        }
+        Ok(None)
+    }
+}
+
 fn sleep_while(stop: &AtomicBool, d: Duration) {
     let end = Instant::now() + d;
     while Instant::now() < end && !stop.load(Ordering::Relaxed) {

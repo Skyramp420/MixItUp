@@ -17,9 +17,11 @@ Aktualizácie: appka sa pri štarte sama pozrie, či je nová verzia, a ponúkne
 - **Len na slúchadlách** – reproduktory a iné výstupy ostávajú na svojej hlasitosti. Keď prepneš zvuk na reproduktory, nič nie je stíšené.
 - **Bezpečné vrátenie** – pôvodné hlasitosti si pamätá v súbore, takže ich vráti aj po páde alebo reštarte.
 - **SteelSeries kontrola** – ukončí GG, vypne jeho autoštart (ako Správca úloh, vratne), vráti predvolený výstup/mikrofón zo Sonaru, voliteľne skryje Sonar zariadenia.
+- **Nastavenia headsetu bez GG** – sidetone, hlasitosť mikrofónu, svetlo pri stlmení, 10-pásmový ekvalizér, automatické vypnutie a limit hlasitosti. Ukladajú sa priamo do headsetu; pôvodný stav si appka odloží, aby sa dal vrátiť.
 - **Prehľad** – živá poloha kolieska, batéria, ktoré aplikácie sú v chate a ktoré v hre.
 
 Overené na **Arctis Nova 5X**. Mal by fungovať na ďalších Arctis s kolieskom ChatMix (Nova 5/7, 7+) – protokol vychádza z linuxového ovládača `hid-steelseries`.
+Nastavenia headsetu poznajú Nova 5, 5X, 7 a 7X; na Nove 7 (okrem Gen 2) sa nedajú prečítať späť. Príkazy sú overené podľa HeadsetControl a linuxového ovládača.
 
 ## Ako to funguje
 
@@ -27,6 +29,7 @@ Overené na **Arctis Nova 5X**. Mal by fungovať na ďalších Arctis s koliesko
 Arctis dongle ──USB HID──► MixItUp.exe --engine ──► Windows mixér (hlasitosť aplikácií na slúchadlách)
                   0x45 [game, chat] pri každom pohnutí kolieskom
                   0xb0 stav (batéria, poloha) na vyžiadanie
+                  0x20 nastavenia headsetu (EQ, mikrofón, sidetone, limit) na vyžiadanie
 ```
 
 Jeden `MixItUp.exe` má dva režimy:
@@ -39,6 +42,7 @@ Jeden `MixItUp.exe` má dva režimy:
 | `MixItUp.exe --uninstall` | to isté + vypne autoštart (volá ho odinštalátor) |
 
 Nastavenia: `%APPDATA%\MixItUp\config.json` (appka zapisuje, engine si zmenu načíta sám).
+Nastavenia headsetu pred prvou zmenou: `%APPDATA%\MixItUp\headset.json`.
 Pôvodné hlasitosti: `%APPDATA%\MixItUp\volumes.json`.
 
 ## Štruktúra
@@ -49,6 +53,8 @@ app/src-tauri/src/
   main.rs          režimy a príkazy pre UI
   engine.rs        ChatMix na pozadí
   headset.rs       čítanie kolieska a batérie cez HID (+ testy na reálnych dátach)
+  controls.rs      príkazy na nastavenie headsetu (čistý protokol + testy)
+  tuning.rs        zápis nastavení, overenie spätným čítaním, záloha
   audio.rs         výstupy, hlasitosti aplikácií, predvolené zariadenie
   steelseries.rs   kontrola a vypnutie GG / Sonaru
   update.rs        aktualizácie z GitHub Releases

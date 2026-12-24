@@ -371,3 +371,33 @@ body.idle *{animation-play-state:paused!important}
 .spinner{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--fill);border-top-color:var(--accent);animation:spin .9s linear infinite;flex:none}
 .found[hidden],.balance[hidden]{display:none}
 .found .fbatt{margin-left:auto;color:var(--muted);font:500 12px var(--tc)}
+
+/* ================= Slúchadlá: nastavenia v headsete ================= */
+.tune{border:0;min-width:0}
+.tune.off{opacity:.45;pointer-events:none}
+.setrow > div:first-child{min-width:0}
+.setrow .r{flex:none}
+.rwrap{display:flex;align-items:center;gap:12px}
+.rval{width:58px;text-align:right;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.rng{appearance:none;width:210px;height:22px;background:none;margin:0;--p:0}
+.rng::-webkit-slider-runnable-track{height:6px;border-radius:3px;
+  background:linear-gradient(var(--accent),var(--accent)) 0/calc(9px + (100% - 18px)*var(--p)) 100% no-repeat,var(--fill)}
+.rng::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:9px;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.12);transition:transform .2s var(--spring)}
+.rng:active::-webkit-slider-thumb{transform:scale(1.15)}
+.rng.unknown::-webkit-slider-thumb{background:var(--faint)}
+
+.eq{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;padding:6px 18px 18px}
+.eqb{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.eqb .g{color:var(--text);font-weight:560}
+.eqb.off{opacity:.4}
+/* --g je -1 až 1; plocha s okrajom 9 px, aby gombík nevyliezol */
+.eqb .w{position:relative;width:34px;height:150px;--mid:75px;--y:calc(var(--g,0)*66px)}
+.eqb .w::before{content:'';position:absolute;left:14px;width:6px;top:0;bottom:0;border-radius:3px;background:var(--fill)}
+.eqb .w::after{content:'';position:absolute;left:8px;right:8px;top:calc(50% - .5px);height:1px;background:var(--line)}
+.eqb .f{position:absolute;left:14px;width:6px;border-radius:3px;background:var(--accent);
+  top:calc(var(--mid) - max(var(--y),0px));height:max(var(--y),calc(var(--y)*-1))}
+.eqb .k{position:absolute;z-index:1;left:8px;top:calc(var(--mid) - 9px - var(--y));width:18px;height:18px;border-radius:9px;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.12)}
+.eqb input{position:absolute;z-index:2;inset:0;width:100%;height:100%;margin:0;opacity:0;writing-mode:vertical-lr;direction:rtl}
+.eqb .w:has(input:focus-visible) .k{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent),0 1px 3px rgba(0,0,0,.35)}

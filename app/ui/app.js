@@ -24,6 +24,7 @@ const P = {
   home: '<path d="M2.75 10V8a5.25 5.25 0 0 1 10.5 0v2"/><rect x="2" y="9.5" width="3" height="4.25" rx="1.2"/><rect x="11" y="9.5" width="3" height="4.25" rx="1.2"/>',
   apps: '<rect x="2" y="2" width="5" height="5" rx="1.4"/><rect x="9" y="2" width="5" height="5" rx="1.4"/><rect x="2" y="9" width="5" height="5" rx="1.4"/><rect x="9" y="9" width="5" height="5" rx="1.4"/>',
   shield: '<path d="M8 1.75 13 3.5v4c0 3.2-2.1 5.6-5 6.75C5.1 13.1 3 10.7 3 7.5v-4Z"/><path d="m5.75 8 1.6 1.6L10.5 6.4"/>',
+  sliders: '<path d="M2 4.5h6M12 4.5h2M2 11.5h2M8 11.5h6"/><circle cx="10" cy="4.5" r="2"/><circle cx="6" cy="11.5" r="2"/>',
   gear: '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M1.8 8h1.6M12.6 8h1.6M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/>',
   chat: '<path d="M2.5 4.25a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H7l-3 2.75v-2.75h0a1.5 1.5 0 0 1-1.5-1.5Z"/><path d="M5.5 5.75h5M5.5 8h3"/>',
   game: '<path d="M4.6 4.5h6.8a3 3 0 0 1 2.95 2.45l.6 3.3a1.6 1.6 0 0 1-2.75 1.4L10.6 10H5.4l-1.6 1.65a1.6 1.6 0 0 1-2.75-1.4l.6-3.3A3 3 0 0 1 4.6 4.5Z"/><path d="M5.5 6.5v2M4.5 7.5h2M10.5 7h.01M11.5 8.25h.01"/>',
@@ -62,9 +63,27 @@ const pretty = a => NAMES[a] || (a.length <= 3 ? a.toUpperCase() : a.charAt(0).t
 const hue = a => { let x = 0; for (const c of a) x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
 const avatar = a => h('span', { class: 'av', style: `--hue:${hue(a)}` }, pretty(a).charAt(0));
 
+// ------------------------------------------------------------------ ekvalizér (hodnoty)
+const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const EQ_PRESETS = {
+  flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  bass: [3.5, 5.5, 4, 1, -1.5, -1.5, -1, -1, -1, -1],
+  focus: [-5, -3.5, -1, -3.5, -2.5, 4, 6, -3.5, 0, 0],
+  smiley: [3, 3.5, 1.5, -1.5, -4, -4, -2.5, 1.5, 3, 4],
+};
+const eqFrom = gains => gains.map((gain, i) => ({ freq: EQ_FREQS[i], kind: 1, gain, q: 1414 }));
+
 // ------------------------------------------------------------------ náhľad v prehliadači (bez Tauri)
 const mock = {
   cfg: { battery_alert: true, battery_alert_at: 15, chat: ['discord', 'ms-teams', 'mumble', 'skype', 'slack', 'teams', 'teamspeak', 'telegram', 'ts3client_win64', 'vesktop', 'whatsapp', 'zoom'], ignore: [], swap: false, output_id: '', all_outputs: false, setup_done: !/wizard/.test(location.hash) },
+  hsv: { sidetone: 4, mic: 12, limiter: false, led: null, idle: null, eq: null }, orig: false,
+  tune() {
+    const n7 = /nova7/.test(location.hash), un = /unsupported/.test(location.hash);
+    this.hsv.eq ??= n7 ? null : eqFrom(EQ_PRESETS.bass);
+    if (n7 && !this.orig) Object.assign(this.hsv, { sidetone: null, mic: null, limiter: null });
+    return un ? { supported: false, read: false, caps: null, values: {}, can_restore: false }
+      : { supported: true, read: !n7, caps: n7 ? { sidetone_max: 3, mic_max: 7, eq_step: 1 } : { sidetone_max: 10, mic_max: 15, eq_step: .5 }, values: this.hsv, can_restore: !n7 && this.orig };
+  },
   engine: true, autostart: true, gg: true, ggStart: true, sonar: true, outSonar: true,
   endpoints() {
     const e = [
@@ -84,11 +103,14 @@ const invoke = IS_APP ? TAURI.core.invoke : async (cmd, a) => {
   await new Promise(r => setTimeout(r, cmd.startsWith('ss_') ? 500 : 50));
   const m = mock;
   switch (cmd) {
-    case 'app_state': return { version: '0.1.0', config: JSON.parse(JSON.stringify(m.cfg)), engine: m.engine, autostart: m.autostart, data_dir: 'C:\\Users\\Alex\\AppData\\Roaming\\MixItUp' };
+    case 'app_state': return { version: '0.3.0', config: JSON.parse(JSON.stringify(m.cfg)), engine: m.engine, autostart: m.autostart, data_dir: 'C:\\Users\\Alex\\AppData\\Roaming\\MixItUp' };
     case 'config_save': m.cfg = JSON.parse(JSON.stringify(a.cfg)); return;
     case 'engine_set': m.engine = a.on; return a.on;
     case 'autostart_set': m.autostart = a.on; return a.on;
     case 'headset_now': return mockHs;
+    case 'headset_settings': return JSON.parse(JSON.stringify(m.tune()));
+    case 'headset_set': m.hsv[a.change.key] = a.change.value; m.orig = true; return JSON.parse(JSON.stringify(m.tune()));
+    case 'headset_restore': Object.assign(m.hsv, { sidetone: 0, mic: 15, limiter: false, eq: eqFrom(EQ_PRESETS.flat) }); return JSON.parse(JSON.stringify(m.tune()));
     case 'audio_snapshot': {
       const g = mockHs.game / 100, c = mockHs.chat / 100, chat = x => m.cfg.chat.includes(x);
       const s = (app, ep, active = true) => ({ app, endpoint_id: ep, active, volume: ep === 'e1' && !m.cfg.ignore.includes(app) ? (chat(app) ? c : g) : 1 });
@@ -109,11 +131,11 @@ const invoke = IS_APP ? TAURI.core.invoke : async (cmd, a) => {
     case 'set_default_device': if (a.id === 'e1') m.outSonar = false; return;
     case 'reset_volumes': return 5;
     case 'overlay_preview': window.open('overlay.html?pct=' + a.pct, '_blank', 'width=420,height=130'); return;
-    case 'update_check': return { current: '0.1.0', latest: '0.1.0', available: false, notes: '', url: '', page: '' };
+    case 'update_check': return { current: '0.3.0', latest: '0.3.0', available: false, notes: '', url: '', page: '' };
   }
   return null;
 };
-let mockHs = { present: true, connected: true, product: 'SteelSeries Arctis Nova 5X', pid: 0x2253, game: 100, chat: 62, battery: 80, charging: false };
+let mockHs = /unplugged/.test(location.hash) ? { present: false, connected: false, product: '', pid: 0, game: -1, chat: -1, battery: -1 } : { present: true, connected: !/hsoff/.test(location.hash), product: /nova7/.test(location.hash) ? 'SteelSeries Arctis Nova 7' : 'SteelSeries Arctis Nova 5X', pid: 0x2253, game: 100, chat: 62, battery: 80, charging: false };
 
 // ------------------------------------------------------------------ stav
 const S = { app: null, hs: { present: false, game: -1, chat: -1, battery: -1 }, snap: null, ss: null, view: 'home', busy: {} };
@@ -140,7 +162,7 @@ function setChannel(app, ch) {
 }
 
 // ------------------------------------------------------------------ navigácia
-const VIEWS = [['home', 'Prehľad', 'home'], ['apps', 'Aplikácie', 'apps'], ['ss', 'SteelSeries', 'shield'], ['settings', 'Nastavenia', 'gear']];
+const VIEWS = [['home', 'Prehľad', 'home'], ['headset', 'Slúchadlá', 'sliders'], ['apps', 'Aplikácie', 'apps'], ['ss', 'SteelSeries', 'shield'], ['settings', 'Nastavenia', 'gear']];
 function buildNav() {
   const nav = $('#nav');
   for (const [id, label, ic] of VIEWS)
@@ -155,6 +177,7 @@ function go(id) {
   $('#navInd').style.transform = `translateY(${b.offsetTop}px)`;
   $('#main').scrollTop = 0;
   if (id === 'home') renderHome();
+  if (id === 'headset') renderHeadset();
   if (id === 'apps') renderApps();
   if (id === 'ss') renderSS();
   if (id === 'settings') renderSettings();
@@ -371,6 +394,146 @@ function repaintApps() {
   if (S.view === 'apps') paintAppsView();
 }
 
+// ------------------------------------------------------------------ slúchadlá (nastavenia uložené v headsete)
+let tune = null;      // posledná odpoveď headsetu
+let tuneErr = '';
+let tuneKey = '';     // pri zmene (pripojenie, model) sa stránka načíta znova
+const hsKey = () => [S.hs.present, S.hs.connected, S.hs.pid].join();
+
+async function renderHeadset() {
+  tuneKey = hsKey();
+  tuneErr = '';
+  if (!S.hs.present) tune = null;
+  paintHeadset(true);
+  if (!S.hs.present) return;
+  const k = tuneKey;
+  try { tune = await invoke('headset_settings'); }
+  catch (e) { tune = null; tuneErr = String(e); }
+  if (k === tuneKey && S.view === 'headset') paintHeadset();
+}
+
+/** pošle jednu zmenu; pri chybe sa ovládač vráti na to, čo je naozaj v headsete */
+async function tuneSet(key, value) {
+  try { tune = await invoke('headset_set', { change: { key, value } }); return true; }
+  catch (e) {
+    toast(String(e), true);
+    try { tune = await invoke('headset_settings'); } catch { }
+    if (S.view === 'headset') paintHeadset();
+    return false;
+  }
+}
+
+/** posuvník: počas ťahania len ukazuje hodnotu, do headsetu ide až po pustení */
+function slider(max, get, set, fmt, label) {
+  const inp = h('input', { type: 'range', class: 'rng', min: 0, max, step: 1, 'aria-label': label });
+  const out = h('span', { class: 'rval' });
+  const paint = v => {
+    inp.classList.toggle('unknown', v == null);
+    inp.style.setProperty('--p', (v ?? 0) / max);
+    out.textContent = v == null ? 'neviem' : fmt(v);
+    inp.setAttribute('aria-valuetext', out.textContent);
+  };
+  inp.value = get() ?? 0;
+  paint(get());
+  inp.addEventListener('input', () => paint(+inp.value));
+  inp.addEventListener('change', () => set(+inp.value));
+  return h('div', { class: 'rwrap' }, inp, out);
+}
+
+const hz = f => f > 20000 ? 'vyp.' : f >= 1000 ? `${+(f / 1000).toFixed(1)}k`.replace('.', ',') : String(f);
+const db = g => (g > 0 ? '+' : g < 0 ? '−' : '') + String(Math.abs(g)).replace('.', ',');
+
+function eqCard(on) {
+  const step = tune.caps.eq_step;
+  const known = !!tune.values.eq;
+  let bands = tune.values.eq ? tune.values.eq.map(b => ({ ...b })) : eqFrom(EQ_PRESETS.flat);
+  const isStd = () => bands.every((b, i) => b.freq === EQ_FREQS[i]);
+  const rnd = g => Math.round(g / step) * step;
+  const presetOf = () => !isStd() ? 'custom'
+    : Object.keys(EQ_PRESETS).find(k => EQ_PRESETS[k].every((g, i) => rnd(g) === bands[i].gain)) || 'custom';
+  const send = () => tuneSet('eq', bands);
+  const host = h('div', { class: 'eq' });
+  const paintBands = () => {
+    host.replaceChildren(...bands.map((b, i) => {
+      const off = b.freq > 20000;
+      const val = h('span', { class: 'g' }), inp = h('input', { type: 'range', min: -10, max: 10, step, 'aria-label': `${hz(b.freq)} Hz`, disabled: off || !on });
+      const well = h('div', { class: 'w' }, h('i', { class: 'f' }), h('i', { class: 'k' }), inp);
+      const paint = () => { val.textContent = db(b.gain); well.style.setProperty('--g', b.gain / 10); inp.setAttribute('aria-valuetext', db(b.gain) + ' dB'); };
+      inp.value = b.gain;
+      inp.addEventListener('input', () => { b.gain = +inp.value; paint(); });
+      inp.addEventListener('change', () => { paintSeg(); send(); });
+      well.addEventListener('dblclick', () => { if (inp.disabled || !b.gain) return; b.gain = 0; inp.value = 0; paint(); paintSeg(); send(); });
+      paint();
+      return h('div', { class: 'eqb' + (off ? ' off' : '') }, val, well, h('span', { class: 'hz' }, hz(b.freq)));
+    }));
+  };
+  const segHost = h('div');
+  const paintSeg = () => segHost.replaceChildren(segment(
+    [['flat', 'Rovný'], ['bass', 'Basy'], ['focus', 'Detaily'], ['smiley', 'Basy a výšky'], ...(presetOf() === 'custom' && known ? [['custom', 'Vlastný']] : [])],
+    () => known || touched ? presetOf() : null,
+    p => { if (p === 'custom') return; touched = true; bands = eqFrom(EQ_PRESETS[p].map(rnd)); paintBands(); send().then(ok => ok && requestAnimationFrame(paintSeg)); }));
+  let touched = false;
+  paintBands();
+  paintSeg();
+  return h('div', { class: 'card land', style: '--i:1' },
+    h('div', { class: 'setrow' }, h('div', {}, h('div', { class: 't' }, 'Zvuk v slúchadlách'),
+      h('div', { class: 's' }, known ? 'Platí pre všetko, čo v headsete hrá. Dvojklik pásmo vynuluje.' : 'Čo je v headsete teraz, sa prečítať nedá. Prvou zmenou ho prepíšeš.')), h('div', { class: 'r' }, segHost)),
+    host);
+}
+
+function paintHeadset(loading = false) {
+  const v = $('#v-headset'), hs = S.hs;
+  const old = v.dataset.painted === tuneKey;
+  v.innerHTML = '';
+  v.dataset.painted = tuneKey;
+  const name = hs.present ? hs.product.replace(/^SteelSeries\s+/i, '') : '';
+  v.append(h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Slúchadlá'),
+    h('p', {}, 'Tieto nastavenia sa ukladajú priamo do headsetu. SteelSeries GG na ne netreba.')),
+    name ? h('div', { class: 'actions' }, h('span', { class: 'badge' }, name)) : null));
+
+  const banner = (ic, title, text, ...btn) => h('div', { class: 'card banner land' }, h('div', { class: 'ic' }, icon(ic)), h('div', {}, h('b', {}, title), h('p', {}, text)), ...btn);
+  const again = () => h('button', { class: 'btn', onclick: renderHeadset }, icon('refresh'), 'Skúsiť znova');
+  if (!hs.present) { v.append(banner('warn', 'Slúchadlá nenájdené', 'Zapoj USB dongle a zapni slúchadlá, nastavenia sa objavia samé.')); return; }
+  if (tuneErr) { v.append(banner('warn', 'Nastavenia sa nepodarilo načítať', tuneErr, again())); return; }
+  if (!tune) { if (loading) v.append(h('div', { class: 'card check-list' }, h('div', { class: 'chk' }, h('span', { class: 'busy' }), h('div', { class: 't' }, 'Čítam nastavenia z headsetu…')))); return; }
+  if (!tune.supported) { v.append(banner('warn', 'Tento model zatiaľ nepoznám', 'Nastavenia fungujú na Arctis Nova 5, 5X, 7 a 7X. ChatMix ide ďalej normálne.')); return; }
+
+  const on = hs.connected, c = tune.caps, x = () => tune.values;
+  if (!on) v.append(banner('power', 'Slúchadlá sú vypnuté', 'Zapni ich a dá sa nastavovať.'));
+  else if (S.ss?.running?.length) v.append(banner('warn', 'SteelSeries GG beží', 'Môže tieto nastavenia prepísať svojimi.', h('button', { class: 'btn', onclick: () => go('ss') }, 'Vyriešiť')));
+
+  const row = (t, s, ...r) => h('div', { class: 'setrow' }, h('div', {}, h('div', { class: 't' }, t), s ? h('div', { class: 's' }, s) : null), h('div', { class: 'r' }, ...r));
+  const lvl4 = [[0, 'Vypnutý'], [1, 'Slabý'], [2, 'Stredný'], [3, 'Silný']];
+  const box = h('fieldset', { class: 'tune' + (on ? '' : ' off'), disabled: !on });
+  box.append(h('h2', { class: 'sec', style: 'margin-top:0' }, 'Mikrofón na headsete'), h('div', { class: 'card land' },
+    row('Sidetone', 'Ako hlasno počuješ v slúchadlách sám seba.',
+      c.sidetone_max === 3 ? segment(lvl4, () => x().sidetone, n => tuneSet('sidetone', n))
+        : slider(c.sidetone_max, () => x().sidetone, n => tuneSet('sidetone', n), n => n ? `${n} z ${c.sidetone_max}` : 'vypnutý', 'Sidetone')),
+    row('Hlasitosť mikrofónu', 'Ako hlasno ťa počujú ostatní cez mikrofón na headsete.',
+      slider(c.mic_max, () => x().mic, n => tuneSet('mic', n), n => `${Math.round(n / c.mic_max * 100)} %`, 'Hlasitosť mikrofónu')),
+    row('Svetlo pri stlmení', 'Svetielko na mikrofóne, keď je stlmený.',
+      segment([[0, 'Vypnuté'], [1, 'Slabé'], [2, 'Stredné'], [3, 'Silné']], () => x().led, n => tuneSet('led', n)))));
+
+  box.append(h('h2', { class: 'sec' }, 'Ekvalizér'), eqCard(on));
+
+  const IDLE = [[0, 'Nikdy'], [5, 'Po 5 minútach'], [10, 'Po 10 minútach'], [15, 'Po 15 minútach'], [30, 'Po 30 minútach'], [60, 'Po hodine'], [90, 'Po hodine a pol']];
+  const idleTxt = () => IDLE.find(i => i[0] === x().idle)?.[1] || (x().idle ? `Po ${x().idle} min` : 'Vybrať…');
+  const pb = h('button', { class: 'pb' }, h('span', {}, idleTxt()), icon('chev'));
+  pb.onclick = () => popMenu(pb, IDLE.map(([n, l]) => [null, l, async () => { await tuneSet('idle', n); pb.firstChild.textContent = idleTxt(); }, x().idle === n]));
+  box.append(h('h2', { class: 'sec' }, 'Ostatné'), h('div', { class: 'card land', style: '--i:2' },
+    row('Vypnúť, keď sa nepoužívajú', 'Šetrí batériu, keď ich odložíš a nič nehrá.', pb),
+    row('Obmedziť hlasitosť', 'Headset nepustí najhlasnejšie úrovne, aby si si šetril sluch.',
+      sw(() => x().limiter, n => tuneSet('limiter', n), 'Obmedziť hlasitosť')),
+    tune.can_restore ? row('Vrátiť pôvodné nastavenia', 'Mikrofón, sidetone, ekvalizér a limit tak, ako boli pred prvou zmenou v MixItUp.',
+      h('button', { class: 'btn', onclick: async () => {
+        if (!await confirmBox('Vrátiť pôvodné nastavenia?', 'Prepíše sa sidetone, hlasitosť mikrofónu, ekvalizér a limit hlasitosti v headsete.', 'Vrátiť')) return;
+        try { tune = await invoke('headset_restore'); toast('Pôvodné nastavenia sú späť'); paintHeadset(); } catch (e) { toast(String(e), true); }
+      } }, icon('undo'), 'Vrátiť')) : null));
+  v.append(box);
+  if (!tune.read) v.append(h('p', { class: 'note', style: 'padding:14px 4px 0' }, 'Tento model nevie povedať, čo má nastavené. Ukazujem len to, čo si nastavil tu.'));
+  if (old) v.querySelectorAll('.land').forEach(e => e.classList.remove('land'));
+}
+
 // ------------------------------------------------------------------ aplikácie
 let appsList = null;
 function renderApps() {
@@ -462,7 +625,7 @@ function checksCard(compact = false) {
     else if (r.running.length) box.append(row('warn', 'SteelSeries GG beží',
       'Sonar by s ChatMixom bojoval o hlasitosti. Ukonči ho (dá sa kedykoľvek spustiť znova).',
       btn('stop', 'Ukončiť', () => act('stop', () => invoke('ss_stop'), 'SteelSeries GG ukončené'), 'primary')));
-    else box.append(row('ok', 'SteelSeries GG nebeží', 'Firmvér a EQ si v ňom môžeš kedykoľvek nastaviť – stačí ho spustiť.'));
+    else box.append(row('ok', 'SteelSeries GG nebeží', 'Potrebuješ ho už len na aktualizáciu firmvéru.'));
 
     // 2) autoštart
     const st = r.startup, on = st.filter(s => s.enabled);
@@ -527,7 +690,7 @@ function renderSS() {
   const card = checksCard(false);
   card.classList.add('land');
   v.append(card);
-  v.append(h('p', { class: 'note', style: 'padding:14px 4px 0' }, 'Firmvér slúchadiel a ich vlastné EQ sa stále nastavuje v SteelSeries GG. Keď ho potrebuješ, spusti ho, nastav a znova ukonči – MixItUp to nerozbije.'));
+  v.append(h('p', { class: 'note', style: 'padding:14px 4px 0' }, 'Na aktualizáciu firmvéru slúchadiel treba stále SteelSeries GG. Keď ho potrebuješ, spusti ho a potom znova ukonči. Sidetone, ekvalizér a ostatné nájdeš v Slúchadlách.'));
   const paintFix = () => { fix.disabled = !ssIssues(S.ss) || S.busy.all; };
   checkHosts.add(paintFix);
   loadSS().then(paintChecks);
@@ -757,6 +920,7 @@ function onHeadset(st) {
   paintStatus();
   paintHome();
   if (S.wizHs) S.wizHs();
+  if (S.view === 'headset' && hsKey() !== tuneKey) renderHeadset();
 }
 
 async function refreshSnap() {
@@ -793,7 +957,7 @@ async function start() {
   const v = (location.hash.match(/view=(\w+)/) || [])[1];
   go(VIEWS.some(x => x[0] === v) ? v : 'home');
   paintStatus();
-  loadSS();
+  loadSS().then(() => { if (S.view === 'headset' && tune) paintHeadset(); });
   if (!cfg().setup_done) wizard();
   const wstep = (location.hash.match(/wizard=(\d)/) || [])[1];
   if (wstep) { const b = () => { for (let i = 0; i < +wstep; i++) $('.wfoot .btn:last-child')?.click(); }; setTimeout(b, 300); }
